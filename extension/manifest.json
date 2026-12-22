@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "AskTheVid",
+  "version": "1.1",
+  "permissions": ["sidePanel", "scripting"],
+  "host_permissions": ["https://www.youtube.com/*", "http://127.0.0.1:8000/*"],
+  "action": { "default_title": "Chat with this video" },
+  "background": { "service_worker": "background.js" },
+  "side_panel": { "default_path": "sidepanel.html" }
+}

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="orb"></div>
+    <div>
+      <h1>AskThe<span>Vid</span></h1>
+      <p>talk to this video</p>
+    </div>
+  </header>
+
+  <main id="chat">
+    <div class="msg bot">Yo! I've got my circuits ready. Ask me anything about this video ⚡</div>
+  </main>
+
+  <nav id="chips">
+    <button data-q="What is this video about?">🛸 What's this?</button>
+    <button data-q="What are the key takeaways?">🔥 Takeaways</button>
+    <button data-q="Ask me 3 quiz questions from this video, without answers.">🧠 Quiz me</button>
+  </nav>
+
+  <form id="form">
+    <input id="question" placeholder="Ask the video..." autocomplete="off">
+    <button id="send" title="Send">➤</button>
+  </form>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
