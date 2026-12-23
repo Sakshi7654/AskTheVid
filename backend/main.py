@@ -58,19 +58,41 @@ chat_history_store: dict[str, List] = {}
 def tokenize(text: str):
     return [w.strip(".,?!:;\"'()[]।") for w in text.lower().split()]
 
+
+# chroma db structure:
+# each row is a chunk
+# in each row ->   id(each chunk unique id), document(text), embedding, metadata(video_id)
+
+
+# db.get() reads col by col not row by row, returns a dictionary, not returns embeddings unless asked
+# returns:
+# existing = {
+#     "ids":       ["a1", "b2", "c3"],
+#     "documents": ["[0:00] hello...", "[1:10] next...", "[2:30] finally..."],    # not langchain doc objects
+#     "metadatas": [{"video_id": "xyz"}, {"video_id": "xyz"}, {"video_id": "xyz"}],   # list of dict
+# }
+
+
+ # bm25_cache = {"xyz": BM25Retriever}       # dict: video_id -> retriever
+ # inside this retriever, docs, the full chnunks, k, doc_freqs=[{"abc":2, "hgf":3}, {"yte":3, "iwi":32}]  position defining the chunk number
+
+
 # load, split, embed, store
 def index_video(video_id: str):
-    existing = db.get(where={"video_id": video_id})
+    existing = db.get(where={"video_id": video_id})   # stored as metadata
     if existing["ids"]:
         # Rebuild BM25 cache from Chroma if server restarted
         if video_id not in bm25_cache:
-            docs = [
-                Document(page_content=text, metadata=meta)
-                for text, meta in zip(existing["documents"], existing["metadatas"])
-            ]
+            texts = existing["documents"]           # ["[0:00] hello", "[1:10] next"]
+            metas = existing["metadatas"]           # [{...}, {...}]
+            docs = []
+            #  zip gives one pair at a time: ("[0:00] hello", {"video_id": "xyz"})
+            for text, meta in zip(texts, metas):
+                doc = Document(page_content=text, metadata=meta)
+                docs.append(doc)
             bm25 = BM25Retriever.from_documents(docs,preprocess_func=tokenize) # build the chunks
-            bm25.k = 5      # top5
-            bm25_cache[video_id] = bm25
+            bm25.k = 5      # top5 
+            bm25_cache[video_id] = bm25   # retriever add kar diya in cache
         return
 
     try:
@@ -140,28 +162,30 @@ def get_semantic_retriever(video_id: str):
     )
 
 # RRF merges several ranked lists into one, using only each chunk's position, not its search score. That matters because BM25 and embedding scores are on different scales and can't be added directly.
-def reciprocal_rank_fusion(doc_lists: List[List[Document]], k: int = 60, top_n: int = 6) -> List[Document]:
+def reciprocal_rank_fusion(doc_lists, k: int = 60, top_n: int = 6) -> List[Document]:
     """Combines rankings from multiple retrievers & multiple queries into one ranked list."""
-    scores: dict[str, float] = {}
-    doc_map: dict[str, Document] = {}
+    scores: dict[str, float] = {}  # chunk's text -> points
+    doc_map: dict[str, Document] = {}  # text -> document
 
     for docs in doc_lists:
-        for rank, doc in enumerate(docs):
+        for rank, doc in enumerate(docs):  # rank=0,1,..
             key = doc.page_content
             doc_map[key] = doc
-            scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank + 1)
-
+            scores[key] = scores.get(key, 0.0) + 1.0 / (k + rank + 1)  # adding points, if appearing 2 times, more points
+    
+    # then sort and picks
     sorted_keys = sorted(scores.keys(), key=lambda x: scores[x], reverse=True)
     return [doc_map[key] for key in sorted_keys[:top_n]]
 
 
+# hybrid_retrieve collects the search results, and reciprocal_rank_fusion merges them
 def hybrid_retrieve(queries: List[str], video_id: str) -> List[Document]:
     semantic_retriever = get_semantic_retriever(video_id)
     bm25_retriever = bm25_cache.get(video_id)
 
-    all_results: List[List[Document]] = []
+    all_results = []
     for q in queries:
-        all_results.append(semantic_retriever.invoke(q))
+        all_results.append(semantic_retriever.invoke(q))  # this retriever will fetch relevant lis of docs
         if bm25_retriever:
             all_results.append(bm25_retriever.invoke(q))
 
